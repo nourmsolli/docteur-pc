@@ -36,6 +36,9 @@ FABRICANTS = {
 }
 
 
+MAC_VIRTUELLES = ("0A:00:27", "08:00:27", "00:50:56", "00:0C:29", "00:05:69", "00:1C:14", "00:15:5D", "00:03:FF")
+
+
 def interfaces():
     """Réseaux IPv4 locaux de ce PC (en ignorant les adaptateurs virtuels évidents)."""
     resultats = []
@@ -43,6 +46,9 @@ def interfaces():
     for nom, adresses in psutil.net_if_addrs().items():
         if nom not in actifs or re.search(r"loopback|vmware|virtualbox|vethernet|hyper-v|docker|wsl|tailscale", nom, re.I):
             continue
+        macs = [a.address.upper().replace("-", ":") for a in adresses if a.family == psutil.AF_LINK]
+        if any(m.startswith(MAC_VIRTUELLES) for m in macs):
+            continue  # carte réseau virtuelle (VirtualBox, VMware, Hyper-V)
         for a in adresses:
             if a.family == socket.AF_INET and a.netmask and not a.address.startswith(("127.", "169.254.")):
                 reseau = ipaddress.ip_network(f"{a.address}/{a.netmask}", strict=False)
