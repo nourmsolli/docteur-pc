@@ -43,15 +43,22 @@ def gravite_depuis(faille):
     return "moyen"
 
 
-def version_corrigee(faille, nom):
+def cle_version(v):
+    """Transforme "2.2.10" en (2, 2, 10) pour comparer les versions correctement."""
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
+
+
+def version_corrigee(faille, nom, installee):
+    """La plus petite version corrigée qui est plus récente que la version installée."""
+    candidates = []
     for aff in faille.get("affected", []):
         if aff.get("package", {}).get("name", "").lower() != nom.lower():
             continue
         for r in aff.get("ranges", []):
             for ev in r.get("events", []):
-                if "fixed" in ev:
-                    return ev["fixed"]
-    return None
+                if "fixed" in ev and cle_version(ev["fixed"]) > cle_version(installee):
+                    candidates.append(ev["fixed"])
+    return min(candidates, key=cle_version) if candidates else None
 
 
 def auditer_dependances(texte):
@@ -83,7 +90,7 @@ def auditer_dependances(texte):
             if any(a in vues for a in detail.get("aliases", [])):
                 continue  # même faille déjà listée sous un autre identifiant
             vues.update(detail.get("aliases", []))
-            correctif = version_corrigee(detail, nom)
+            correctif = version_corrigee(detail, nom, version)
             constats.append({
                 "gravite": gravite_depuis(detail),
                 "titre": f"{nom} {version} : {v['id']}",
