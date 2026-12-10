@@ -1,0 +1,14 @@
+# Secrets : ne JAMAIS envoyer sur GitHub
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Éditeurs
+.vscode/*
+!.vscode/launch.json
+!.vscode/extensions.json
+.DS_Store

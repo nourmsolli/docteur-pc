@@ -1,0 +1,58 @@
+/* Thème sombre prune : rapport d'audit sobre et lisible */
+:root {
+  color-scheme: dark;
+  --bg: #1a0f1f; --panel: #241629; --panel2: #2d1c33; --line: #3d2a45;
+  --ink: #f6f1f8; --mut: #b9a8c4; --rose: #ff8fa3; --dusk: #8f7aa8;
+  --critique: #ff4d6d; --eleve: #ff9f43; --moyen: #ffd166; --faible: #8fb8ff; --info: #a99bb5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; }
+
+header { display: flex; align-items: center; gap: 24px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; flex-wrap: wrap; }
+.marque { font: 600 20px/1 "Inter Tight", sans-serif; }
+.marque small { font: 400 13px Inter, sans-serif; color: var(--mut); margin-left: 8px; }
+nav { display: flex; gap: 4px; margin-right: auto; }
+.onglet { background: none; color: var(--mut); border: 0; padding: 8px 14px; border-radius: 8px; font: inherit; cursor: pointer; }
+.onglet:hover { color: var(--ink); }
+.onglet.actif { background: var(--panel2); color: var(--rose); }
+.etat { font-size: 13px; color: var(--mut); }
+.etat.ok::before { content: "● "; color: #5fd39a; }
+.etat.ko::before { content: "● "; color: var(--critique); }
+
+main { max-width: 900px; margin: 0 auto; padding: 32px 24px 80px; }
+.vue { display: none; }
+.vue.active { display: block; }
+h1 { font: 300 34px/1.2 "Inter Tight", sans-serif; margin: 0 0 6px; }
+.aide { color: var(--mut); margin: 0 0 24px; }
+
+textarea, input[type=text] { width: 100%; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font: inherit; resize: vertical; }
+textarea:focus, input:focus { outline: 2px solid var(--dusk); border-color: transparent; }
+.mono { font: 14px/1.5 "JetBrains Mono", monospace; }
+button[type=submit] { background: var(--rose); color: #1a0f1f; border: 0; border-radius: 10px; padding: 11px 20px; font: 600 15px Inter, sans-serif; cursor: pointer; margin-top: 12px; }
+button[type=submit]:disabled { opacity: .5; cursor: wait; }
+.case { display: flex; gap: 10px; align-items: center; margin-top: 12px; color: var(--mut); font-size: 15px; }
+.case input { accent-color: var(--rose); width: 18px; height: 18px; }
+
+/* Chat */
+.fil { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.bulle { padding: 12px 16px; border-radius: 12px; white-space: pre-wrap; max-width: 85%; }
+.bulle.user { align-self: flex-end; background: var(--panel2); }
+.bulle.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+.bulle.erreur { border-color: var(--critique); color: var(--critique); }
+.saisie { display: flex; gap: 10px; align-items: flex-end; }
+.saisie button { margin-top: 0; }
+
+/* Rapport */
+.rapport { margin-top: 28px; }
+.score { display: flex; align-items: baseline; gap: 14px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.score b { font: 300 64px/1 "Inter Tight", sans-serif; }
+.score span { color: var(--mut); }
+.constat { padding: 16px 0 16px 16px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--g); margin-top: 8px; }
+.constat h3 { margin: 0 0 4px; font-size: 16px; }
+.constat .badge { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--g); margin-right: 8px; }
+.constat p { margin: 2px 0; color: var(--mut); }
+.constat .remede { color: var(--ink); }
+.constat .remede::before { content: "→ À faire : "; color: var(--rose); }
+.avis-ia { margin-top: 24px; padding: 16px; background: var(--panel); border-radius: 12px; white-space: pre-wrap; }
+.erreur-txt { color: var(--critique); margin-top: 16px; }
+.vide { color: #5fd39a; margin-top: 16px; }
