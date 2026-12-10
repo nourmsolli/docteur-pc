@@ -2,9 +2,18 @@
 
 Une appli web de **dépannage informatique et de cybersécurité défensive**, écrite en Python.
 
-- **Assistant** : tu décris un problème (PC lent, mail suspect…), l'IA Claude répond étape par étape.
-- **Audit de code** : tu colles du code, l'appli repère les failles connues (mot de passe en dur, injection SQL, `eval`…). Option : relecture par l'IA.
-- **Audit de site** : tu donnes l'adresse d'un site **qui t'appartient**, le serveur le visite comme un simple visiteur et te donne un score sur 100 (HTTPS, certificat, en-têtes de sécurité, cookies). Aucune attaque n'est faite.
+| Module | Ce qu'il fait |
+|---|---|
+| **Tableau de bord** | Nombre d'audits, score moyen, courbe d'évolution, derniers audits |
+| **Assistant IA** | Tu décris un problème (PC lent, mail suspect…), Claude répond étape par étape |
+| **Audit de site** | Visite passive d'un site **qui t'appartient** : HTTPS, certificat, version TLS, en-têtes de sécurité, cookies, contenu mixte, SPF/DMARC (e-mails), security.txt. Score sur 100 |
+| **Audit de code** | Repère les failles connues (secret en dur, injection SQL, `eval`, XSS…). Glisser-déposer un fichier. Option : relecture par l'IA |
+| **Dépendances** | Colle un `requirements.txt` ou `package.json` : failles connues de chaque version (base OSV.dev) |
+| **Mot de passe** | Solidité, temps pour le casser, et présence dans les fuites (sans jamais envoyer le mot de passe) |
+| **Diagnostic PC** | Processeur, mémoire, disques, batterie, programmes les plus gourmands + conseils |
+| **Historique** | Tous les audits sont enregistrés (fichier `docteurpc.db`), réouvrables, supprimables |
+
+Chaque rapport peut être **exporté en PDF ou JSON**, ou **expliqué par l'IA** en un clic. Thème sombre ou clair.
 
 ## Comment ça marche (en 3 phrases)
 
@@ -15,9 +24,13 @@ Une appli web de **dépannage informatique et de cybersécurité défensive**, �
 ```
 docteur-pc/
 ├── backend/
-│   ├── main.py          ← le serveur : les routes /api/...
+│   ├── main.py          ← le serveur : toutes les routes /api/...
+│   ├── db.py            ← l'historique (base SQLite)
+│   ├── audit_site.py    ← l'audit passif d'un site
 │   ├── audit_code.py    ← les règles qui cherchent les failles dans du code
-│   └── audit_site.py    ← l'audit passif d'un site
+│   ├── audit_deps.py    ← les failles connues des bibliothèques (OSV.dev)
+│   ├── mot_de_passe.py  ← le testeur de mot de passe
+│   └── diagnostic.py    ← l'état du PC (psutil)
 ├── frontend/
 │   ├── index.html       ← la page
 │   ├── style.css        ← le design (thème sombre)
@@ -83,6 +96,13 @@ Puis ouvre **http://127.0.0.1:8000** dans ton navigateur. 🎉
 `--reload` relance le serveur tout seul quand tu modifies un fichier. Pour arrêter : **Ctrl + C** dans le terminal.
 
 Autre façon : dans VS Code, touche **F5** (configuration « Lancer Docteur PC » déjà prête).
+
+## Mettre à jour (quand une nouvelle version sort)
+
+```bash
+git pull
+pip install -r requirements.txt
+```
 
 ## Envoyer tes modifications sur GitHub
 

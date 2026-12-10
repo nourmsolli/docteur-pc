@@ -1,61 +1,168 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="sombre">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docteur PC</title>
+  <title>Docteur PC · Sécurité & dépannage</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff8fa3'/><path d='M16 7l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9v-6z' fill='%231a0f1f'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <div class="marque">Docteur PC <small>dépannage &amp; cybersécurité</small></div>
-    <nav>
-      <button class="onglet actif" data-vue="chat">Assistant</button>
-      <button class="onglet" data-vue="code">Audit de code</button>
-      <button class="onglet" data-vue="site">Audit de site</button>
+<div class="appli">
+  <!-- ===== Menu latéral ===== -->
+  <aside class="menu">
+    <div class="marque">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--rose)"/><path d="M16 7l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9v-6z" fill="var(--bg)"/><path d="M13 16l2.2 2.2L19.5 14" stroke="var(--rose)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      <div>Docteur PC<small>Sécurité &amp; dépannage</small></div>
+    </div>
+    <nav id="nav">
+      <p class="groupe">Vue d'ensemble</p>
+      <a href="#accueil" data-page="accueil"><i>◧</i>Tableau de bord</a>
+      <a href="#assistant" data-page="assistant"><i>✦</i>Assistant IA</a>
+      <p class="groupe">Audits</p>
+      <a href="#site" data-page="site"><i>◎</i>Audit de site</a>
+      <a href="#code" data-page="code"><i>⟨⟩</i>Audit de code</a>
+      <a href="#dependances" data-page="dependances"><i>⧉</i>Dépendances</a>
+      <p class="groupe">Outils</p>
+      <a href="#motdepasse" data-page="motdepasse"><i>⚿</i>Mot de passe</a>
+      <a href="#diagnostic" data-page="diagnostic"><i>♥</i>Diagnostic PC</a>
+      <a href="#historique" data-page="historique"><i>☰</i>Historique</a>
     </nav>
-    <span id="etat" class="etat">…</span>
-  </header>
+    <div class="bas-menu">
+      <span id="etat" class="etat">Connexion…</span>
+      <button id="theme" class="bouton-fantome" title="Changer de thème">☾ Thème</button>
+    </div>
+  </aside>
 
-  <main>
-    <!-- 1. Chat -->
-    <section id="vue-chat" class="vue active">
-      <h1>Décris ton problème</h1>
-      <p class="aide">PC lent, Wi-Fi qui coupe, mail suspect, mot de passe… L'assistant répond étape par étape.</p>
-      <div id="fil" class="fil"></div>
+  <main id="contenu">
+    <!-- ===== Tableau de bord ===== -->
+    <section class="page" id="page-accueil">
+      <header class="entete">
+        <div><p class="surtitre">Tableau de bord</p><h1>Bonjour 👋</h1>
+        <p class="aide">Voici l'état de tes audits de sécurité. Choisis un outil pour commencer.</p></div>
+      </header>
+      <div class="tuiles">
+        <div class="tuile"><span>Audits réalisés</span><b id="kpi-total">–</b></div>
+        <div class="tuile"><span>Score moyen</span><b id="kpi-score">–</b></div>
+        <div class="tuile"><span>Sites audités</span><b id="kpi-site">–</b></div>
+        <div class="tuile"><span>Codes analysés</span><b id="kpi-code">–</b></div>
+      </div>
+      <div class="grille-2">
+        <div class="carte">
+          <h2>Évolution des scores</h2>
+          <div id="courbe" class="courbe"></div>
+        </div>
+        <div class="carte">
+          <h2>Derniers audits</h2>
+          <ul id="derniers" class="liste-audits"></ul>
+        </div>
+      </div>
+      <h2 class="titre-section">Actions rapides</h2>
+      <div class="raccourcis">
+        <a href="#site" class="raccourci"><i>◎</i><b>Auditer un site</b><span>HTTPS, en-têtes, cookies, DNS</span></a>
+        <a href="#code" class="raccourci"><i>⟨⟩</i><b>Analyser du code</b><span>Injections, secrets, XSS…</span></a>
+        <a href="#dependances" class="raccourci"><i>⧉</i><b>Vérifier mes bibliothèques</b><span>Failles connues (OSV)</span></a>
+        <a href="#motdepasse" class="raccourci"><i>⚿</i><b>Tester un mot de passe</b><span>Solidité et fuites</span></a>
+        <a href="#diagnostic" class="raccourci"><i>♥</i><b>Diagnostiquer mon PC</b><span>RAM, disque, programmes</span></a>
+        <a href="#assistant" class="raccourci"><i>✦</i><b>Poser une question</b><span>Dépannage pas à pas</span></a>
+      </div>
+    </section>
+
+    <!-- ===== Assistant ===== -->
+    <section class="page page-chat" id="page-assistant">
+      <header class="entete">
+        <div><p class="surtitre">Assistant IA</p><h1>Décris ton problème</h1></div>
+        <button id="chat-effacer" class="bouton-fantome">Nouvelle conversation</button>
+      </header>
+      <div id="fil" class="fil">
+        <div class="accueil-chat">
+          <p>Je peux t'aider à dépanner ton PC ou à sécuriser tes comptes et tes sites. Exemples :</p>
+          <div class="suggestions">
+            <button>Mon PC est très lent au démarrage</button>
+            <button>J'ai reçu un mail bizarre de ma banque</button>
+            <button>Comment sécuriser mon Wi-Fi ?</button>
+            <button>Comment activer la double authentification ?</button>
+          </div>
+        </div>
+      </div>
       <form id="form-chat" class="saisie">
-        <textarea id="question" rows="2" placeholder="Ex : mon PC met 5 minutes à démarrer" required></textarea>
-        <button type="submit">Envoyer</button>
+        <textarea id="question" rows="1" placeholder="Écris ta question… (Entrée pour envoyer)" required></textarea>
+        <button type="submit" class="bouton">Envoyer</button>
       </form>
     </section>
 
-    <!-- 2. Audit de code -->
-    <section id="vue-code" class="vue">
-      <h1>Audit de code</h1>
-      <p class="aide">Colle ton code (Python, JavaScript, PHP…). Les règles automatiques cherchent les failles connues. L'analyse IA ajoute une relecture par Claude.</p>
-      <form id="form-code">
-        <textarea id="code" rows="14" class="mono" placeholder="Colle ton code ici" required></textarea>
-        <label class="case"><input type="checkbox" id="code-ia"> Ajouter l'analyse IA (utilise ta clé API)</label>
-        <button type="submit">Analyser le code</button>
+    <!-- ===== Audit de site ===== -->
+    <section class="page" id="page-site">
+      <header class="entete"><div><p class="surtitre">Audit passif</p><h1>Audit de site</h1>
+        <p class="aide">Le serveur visite la page comme un simple visiteur : HTTPS, certificat, version TLS, en-têtes de sécurité, cookies, contenu mixte, SPF/DMARC. Aucune attaque.</p></div></header>
+      <form id="form-site" class="carte formulaire">
+        <label>Adresse du site<input id="url" type="text" placeholder="mon-site.fr" required></label>
+        <label class="case"><input type="checkbox" id="autorisation" required> Ce site m'appartient ou j'ai l'autorisation écrite de l'auditer.</label>
+        <button type="submit" class="bouton">Lancer l'audit</button>
+      </form>
+      <div id="rapport-site"></div>
+    </section>
+
+    <!-- ===== Audit de code ===== -->
+    <section class="page" id="page-code">
+      <header class="entete"><div><p class="surtitre">Analyse statique</p><h1>Audit de code</h1>
+        <p class="aide">Colle ton code ou dépose un fichier. Les règles cherchent les failles connues ; l'IA peut faire une relecture en plus.</p></div></header>
+      <form id="form-code" class="carte formulaire">
+        <div class="zone-depot" data-cible="code">Glisse un fichier ici ou <label class="lien">choisis-le<input type="file" hidden data-cible="code"></label></div>
+        <textarea id="code" rows="14" class="mono" placeholder="# Colle ton code ici" required></textarea>
+        <label class="case"><input type="checkbox" id="code-ia"> Ajouter la relecture par l'IA (utilise ta clé API)</label>
+        <button type="submit" class="bouton">Analyser le code</button>
       </form>
       <div id="rapport-code"></div>
     </section>
 
-    <!-- 3. Audit de site -->
-    <section id="vue-site" class="vue">
-      <h1>Audit de site (passif)</h1>
-      <p class="aide">Le serveur visite la page d'accueil comme un simple visiteur et lit ce qu'elle renvoie : HTTPS, certificat, en-têtes de sécurité, cookies, contenu mixte. Aucune attaque n'est faite.</p>
-      <form id="form-site">
-        <input id="url" type="text" placeholder="https://mon-site.fr" required>
-        <label class="case"><input type="checkbox" id="autorisation" required> Ce site m'appartient ou j'ai l'autorisation de l'auditer.</label>
-        <button type="submit">Lancer l'audit</button>
+    <!-- ===== Dépendances ===== -->
+    <section class="page" id="page-dependances">
+      <header class="entete"><div><p class="surtitre">Bibliothèques</p><h1>Audit des dépendances</h1>
+        <p class="aide">Colle ton <code>requirements.txt</code> (Python) ou ton <code>package.json</code> (JavaScript). On vérifie chaque version dans la base publique de failles OSV.dev.</p></div></header>
+      <form id="form-deps" class="carte formulaire">
+        <div class="zone-depot" data-cible="deps">Glisse ton fichier ici ou <label class="lien">choisis-le<input type="file" hidden data-cible="deps"></label></div>
+        <textarea id="deps" rows="10" class="mono" placeholder="django==3.2.0&#10;requests==2.25.0" required></textarea>
+        <button type="submit" class="bouton">Vérifier les failles</button>
       </form>
-      <div id="rapport-site"></div>
+      <div id="rapport-deps"></div>
+    </section>
+
+    <!-- ===== Mot de passe ===== -->
+    <section class="page" id="page-motdepasse">
+      <header class="entete"><div><p class="surtitre">Outil</p><h1>Testeur de mot de passe</h1>
+        <p class="aide">Le mot de passe n'est jamais enregistré. Pour vérifier les fuites, seuls les 5 premiers caractères de son empreinte sont envoyés (méthode Have I Been Pwned).</p></div></header>
+      <form id="form-mdp" class="carte formulaire">
+        <label>Mot de passe
+          <div class="champ-mdp"><input id="mdp" type="password" autocomplete="off" required><button type="button" id="voir-mdp" class="bouton-fantome">Afficher</button></div>
+        </label>
+        <div class="jauge"><div id="jauge-mdp"></div></div>
+        <button type="submit" class="bouton">Vérifier</button>
+      </form>
+      <div id="rapport-mdp"></div>
+    </section>
+
+    <!-- ===== Diagnostic ===== -->
+    <section class="page" id="page-diagnostic">
+      <header class="entete"><div><p class="surtitre">Dépannage</p><h1>Diagnostic du PC</h1>
+        <p class="aide">État de l'ordinateur sur lequel tourne Docteur PC.</p></div>
+        <button id="diag-rafraichir" class="bouton">Actualiser</button></header>
+      <div id="rapport-diag"></div>
+    </section>
+
+    <!-- ===== Historique ===== -->
+    <section class="page" id="page-historique">
+      <header class="entete"><div><p class="surtitre">Archives</p><h1>Historique des audits</h1></div>
+        <select id="filtre-type"><option value="">Tous les types</option><option value="site">Sites</option><option value="code">Code</option><option value="dependances">Dépendances</option></select>
+      </header>
+      <div class="carte"><table class="tableau"><thead><tr><th>Date</th><th>Type</th><th>Cible</th><th>Score</th><th></th></tr></thead><tbody id="table-historique"></tbody></table></div>
+      <div id="rapport-historique"></div>
     </section>
   </main>
-
-  <script src="/static/app.js"></script>
+</div>
+<div id="toast" class="toast"></div>
+<script src="/static/app.js"></script>
 </body>
 </html>

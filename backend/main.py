@@ -14,8 +14,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import db
 from .audit_code import auditer_code
+from .audit_deps import auditer_dependances
 from .audit_site import auditer_site
+from .diagnostic import diagnostic
+from .mot_de_passe import analyser
 
 # Lit le fichier .env (clé API) à la racine du projet
 RACINE = Path(__file__).resolve().parent.parent
@@ -30,7 +34,8 @@ CONSIGNE = (
     "qui n'appartient pas à la personne."
 )
 
-app = FastAPI(title="Docteur PC")
+app = FastAPI(title="Docteur PC", version="2.0")
+db.initialiser()
 
 
 # ---------- Modèles des données reçues ----------
@@ -46,6 +51,14 @@ class DemandeChat(BaseModel):
 class DemandeCode(BaseModel):
     code: str = Field(min_length=1, max_length=100_000)
     ia: bool = False  # True = demander aussi l'avis de Claude
+
+
+class DemandeDeps(BaseModel):
+    contenu: str = Field(min_length=1, max_length=200_000)
+
+
+class DemandeMdp(BaseModel):
+    mot_de_passe: str = Field(min_length=1, max_length=200)
 
 
 class DemandeSite(BaseModel):
@@ -84,7 +97,32 @@ def demander_a_claude(messages, consigne=CONSIGNE):
 # ---------- Routes de l'API ----------
 @app.get("/api/etat")
 def etat():
-    return {"cle_api": bool(os.getenv("ANTHROPIC_API_KEY")), "modele": MODELE}
+    return {"cle_api": bool(os.getenv("ANTHROPIC_API_KEY")), "modele": MODELE, "version": app.version}
+
+
+@app.get("/api/stats")
+def stats():
+    return db.statistiques()
+
+
+@app.get("/api/historique")
+def historique():
+    return db.lister()
+
+
+@app.get("/api/historique/{audit_id}")
+def historique_detail(audit_id: int):
+    audit = db.lire(audit_id)
+    if not audit:
+        raise HTTPException(404, "Audit introuvable.")
+    return audit
+
+
+@app.delete("/api/historique/{audit_id}")
+def historique_supprimer(audit_id: int):
+    if not db.supprimer(audit_id):
+        raise HTTPException(404, "Audit introuvable.")
+    return {"ok": True}
 
 
 @app.post("/api/chat")
@@ -103,7 +141,30 @@ def audit_code(demande: DemandeCode):
             "de la plus grave à la moins grave, avec la ligne, le risque et la correction. "
             "Reste court.",
         )
+    premiere = next((l.strip() for l in demande.code.splitlines() if l.strip()), "code")
+    resultat["id"] = db.enregistrer("code", f"{resultat['nb_lignes']} lignes : {premiere[:60]}", resultat)
     return resultat
+
+
+@app.post("/api/audit-dependances")
+def audit_dependances(demande: DemandeDeps):
+    try:
+        resultat = auditer_dependances(demande.contenu)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    resultat["id"] = db.enregistrer("dependances", f"{resultat['nb_dependances']} dépendances", resultat)
+    return resultat
+
+
+@app.post("/api/mot-de-passe")
+def mot_de_passe(demande: DemandeMdp):
+    # Le mot de passe n'est jamais enregistré ni affiché dans les journaux
+    return analyser(demande.mot_de_passe)
+
+
+@app.get("/api/diagnostic")
+def diagnostic_pc():
+    return diagnostic()
 
 
 @app.post("/api/audit-site")
@@ -111,9 +172,11 @@ def audit_site(demande: DemandeSite):
     if not demande.autorisation:
         raise HTTPException(400, "Coche la case : tu dois avoir le droit d'auditer ce site.")
     try:
-        return auditer_site(demande.url.strip())
+        resultat = auditer_site(demande.url.strip())
     except ValueError as e:
         raise HTTPException(400, str(e))
+    resultat["id"] = db.enregistrer("site", resultat["url"], resultat)
+    return resultat
 
 
 # ---------- Le site (frontend) ----------

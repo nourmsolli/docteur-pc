@@ -3,3 +3,5 @@ uvicorn[standard]>=0.30
 anthropic>=2.19
 python-dotenv>=1.0
 requests>=2.31
+dnspython>=2.6
+psutil>=5.9
