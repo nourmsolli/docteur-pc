@@ -1,6 +1,23 @@
-# Docteur PC
+# Docteur PC · SOC
 
-Une appli web de **dépannage informatique et de cybersécurité défensive**, écrite en Python.
+Une **plateforme SOC** (Security Operations Center, « centre de sécurité ») **gratuite**, plus des outils de dépannage, écrite en Python. Elle surveille ton PC Windows, détecte les événements suspects, gère les alertes et les incidents, et explique tout avec une IA locale gratuite.
+
+## Le centre de sécurité (SOC)
+
+| Module | Ce qu'il fait |
+|---|---|
+| **Vue d'ensemble** | Niveau de menace, alertes ouvertes, graphique sur 14 jours, tactiques MITRE ATT&CK, état des capteurs. Analyse automatique toutes les 30 min |
+| **Alertes** | Triage : filtrer, marquer en cours / résolue / faux positif, regrouper en incident, explication par l'IA |
+| **Incidents** | Suivi d'un incident (ouvert → analyse → confiné → clos), chronologie, notes, plan de réponse rédigé par l'IA |
+| **Journaux** | Événements de sécurité Windows (connexions ratées, comptes créés, ajout admin, journal effacé, service installé, antivirus, PowerShell suspect) + analyse de fichiers de logs web/SSH (injection SQL, XSS, scanners, force brute) |
+| **Surveillance du poste** | Antivirus et pare-feu, processus suspects (faux fichiers système, dossiers temporaires, outils d'attaque), connexions réseau, programmes au démarrage |
+| **Renseignement** | Listes gratuites de menaces (abuse.ch Feodo/URLhaus/MalwareBazaar, Emerging Threats) + vérification d'une IP, d'un domaine, d'une URL ou d'un fichier (empreinte SHA-256) |
+
+Chaque règle de détection est reliée à une technique **MITRE ATT&CK** (la référence mondiale des techniques d'attaque).
+
+> 💡 Pour lire le journal « Sécurité » de Windows (connexions ratées, comptes…), lance VS Code **en administrateur** (clic droit → Exécuter en tant qu'administrateur) avant de démarrer le serveur.
+
+## Les audits et outils
 
 | Module | Ce qu'il fait |
 |---|---|
@@ -25,7 +42,14 @@ Chaque rapport peut être **exporté en PDF ou JSON**, ou **expliqué par l'IA**
 docteur-pc/
 ├── backend/
 │   ├── main.py          ← le serveur : toutes les routes /api/...
-│   ├── db.py            ← l'historique (base SQLite)
+│   ├── ia.py            ← l'IA (Ollama gratuit, ou Claude)
+│   ├── soc/             ← le centre de sécurité
+│   │   ├── regles.py        ← les règles de détection + MITRE ATT&CK
+│   │   ├── journaux.py      ← journaux Windows et fichiers de logs
+│   │   ├── endpoint.py      ← processus, réseau, démarrage, antivirus
+│   │   ├── renseignement.py ← listes de menaces gratuites
+│   │   └── moteur.py        ← lance toutes les analyses
+│   ├── db.py            ← la base SQLite (audits, alertes, incidents)
 │   ├── audit_site.py    ← l'audit passif d'un site
 │   ├── audit_code.py    ← les règles qui cherchent les failles dans du code
 │   ├── audit_deps.py    ← les failles connues des bibliothèques (OSV.dev)
@@ -75,15 +99,18 @@ pip install -r requirements.txt
 
 Tu dois voir `(.venv)` au début de la ligne du terminal. Si VS Code demande « utiliser cet environnement ? », réponds **Oui**.
 
-### 3. Mettre ta clé API Claude (pour l'assistant et l'analyse IA)
+### 3. Installer l'IA gratuite (Ollama)
 
-1. Crée une clé sur https://console.anthropic.com (menu **API Keys**).
-2. Copie le fichier `.env.example` et renomme la copie en `.env`.
-3. Ouvre `.env` et colle ta clé après `ANTHROPIC_API_KEY=`.
+1. Télécharge et installe Ollama : https://ollama.com/download (gratuit). Une icône de lama apparaît près de l'heure.
+2. Dans un terminal, télécharge le modèle (environ 2 Go) :
+   ```bash
+   ollama pull qwen2.5:3b
+   ```
+3. Copie `.env.example` en `.env` (les réglages par défaut utilisent déjà Ollama).
 
-Le fichier `.env` est dans `.gitignore` : **il ne partira jamais sur GitHub**. Ne mets jamais ta clé directement dans le code.
+L'IA tourne **sur ton PC** : gratuit et rien n'est envoyé sur internet. Tout le reste de l'appli marche aussi sans IA.
 
-Sans clé, l'audit de code (règles) et l'audit de site marchent quand même ; seul le chat et l'analyse IA sont désactivés.
+(Option payante : mets `IA_FOURNISSEUR=claude` et ta clé `ANTHROPIC_API_KEY` dans `.env`. Le fichier `.env` n'est jamais envoyé sur GitHub.)
 
 ### 4. Lancer l'appli
 

@@ -13,3 +13,4 @@ venv/
 !.vscode/extensions.json
 .DS_Store
 docteurpc.db
+data/
