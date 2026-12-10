@@ -6,6 +6,7 @@
   --critique: #ff3b5c; --eleve: #ff8a3d; --moyen: #f5c542; --faible: #4da3ff; --info: #6b7f92; --ok: #00e5a8;
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }
+[hidden] { display: none !important; }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.55 Inter, system-ui, sans-serif; }
 body { background-image: linear-gradient(rgba(26,40,54,.45) 1px, transparent 1px), linear-gradient(90deg, rgba(26,40,54,.45) 1px, transparent 1px);
@@ -259,4 +260,31 @@ details.entetes pre { background: var(--bg); padding: 12px; border-radius: 6px; 
   .imprimer { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; border: 0; }
   .actions-rapport, .compteurs { display: none !important; }
   .constat { break-inside: avoid; background: #fff; }
+}
+
+/* ---------- v4 : connexion, réseau local, réponse, rapports, paramètres, mobile ---------- */
+.page-connexion { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.boite-connexion { width: min(420px, 100%); padding: 30px; }
+.boite-connexion .marque { border: 0; padding: 0 0 18px; }
+.qr { background: #fff; padding: 10px; border-radius: 8px; width: 210px; height: 210px; }
+.qr svg { width: 100%; height: 100%; }
+.bandeau { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 16px; border: 1px solid rgba(245,197,66,.45); background: rgba(245,197,66,.07); border-radius: 10px; margin-bottom: 16px; font-size: 13.5px; }
+.bandeau b { color: var(--moyen); }
+.etapes { margin: 0; padding-left: 20px; color: var(--mut); } .etapes li { margin-bottom: 6px; }
+.etapes b, .etapes code { color: var(--ink); }
+.ok-txt { color: var(--ok); margin: 12px 0; background: rgba(0,229,168,.06); border: 1px solid rgba(0,229,168,.35); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; }
+.appareil-nom { display: flex; flex-direction: column; } .appareil-nom input { padding: 4px 8px; font-size: 13px; max-width: 200px; }
+.bouton-menu { display: none; background: none; border: 1px solid var(--line2); color: var(--accent); border-radius: 6px; padding: 4px 10px; font: 600 13px var(--mono); cursor: pointer; }
+.confirmer { border-color: var(--critique) !important; color: var(--critique) !important; }
+@media (max-width: 1000px) {
+  .bouton-menu { display: inline-block; }
+  .menu { position: fixed; inset: 0 auto 0 0; width: 270px; height: 100vh; z-index: 30; transform: translateX(-100%); transition: transform .2s; }
+  .menu.ouvert { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.6); }
+  #nav { flex-direction: column; flex-wrap: nowrap; } #nav .groupe { display: block; }
+  .entete { flex-direction: column; align-items: flex-start; }
+  .tableau { font-size: 12px; } .tableau td, .tableau th { padding: 7px 8px; }
+  .carte.sans-marge { overflow-x: auto; }
+  .actions-lot { margin-left: 0; flex-wrap: wrap; }
+  .tiroir { width: 100vw; }
+  h1 { font-size: 23px; }
 }

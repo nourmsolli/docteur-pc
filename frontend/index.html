@@ -24,7 +24,10 @@
       <a href="#incidents" data-page="incidents"><i>◈</i>Incidents<span id="badge-incidents" class="compte"></span></a>
       <a href="#journaux" data-page="journaux"><i>≣</i>Journaux</a>
       <a href="#poste" data-page="poste"><i>▣</i>Surveillance du poste</a>
+      <a href="#reseau" data-page="reseau"><i>⌬</i>Réseau local</a>
+      <a href="#reponse" data-page="reponse"><i>⛨</i>Réponse</a>
       <a href="#renseignement" data-page="renseignement"><i>◉</i>Renseignement</a>
+      <a href="#rapports" data-page="rapports"><i>⎙</i>Rapports PDF</a>
       <p class="groupe">// Audits</p>
       <a href="#site" data-page="site"><i>◎</i>Audit de site</a>
       <a href="#code" data-page="code"><i>⟨⟩</i>Audit de code</a>
@@ -34,17 +37,20 @@
       <a href="#assistant" data-page="assistant"><i>✦</i>Assistant IA</a>
       <a href="#motdepasse" data-page="motdepasse"><i>⚿</i>Mot de passe</a>
       <a href="#diagnostic" data-page="diagnostic"><i>♥</i>Diagnostic PC</a>
+      <a href="#parametres" data-page="parametres"><i>⚙</i>Paramètres &amp; mobile</a>
     </nav>
     <div class="bas-menu">
       <div class="ligne-etat"><span id="etat-serveur" class="voyant"></span>Serveur</div>
       <div class="ligne-etat"><span id="etat-ia" class="voyant"></span><span id="etat-ia-texte">IA</span></div>
       <div class="ligne-etat"><span id="etat-ti" class="voyant"></span><span id="etat-ti-texte">Renseignement</span></div>
+      <div class="ligne-etat"><span id="etat-2fa" class="voyant"></span><span id="etat-2fa-texte">Double authentification</span></div>
+      <button class="bouton-fantome bouton-petit" id="btn-deconnexion" style="margin-top:6px">⏻ Se déconnecter</button>
     </div>
   </aside>
 
   <main id="contenu">
     <div class="barre-haut">
-      <div class="fil-ariane" id="fil-ariane">SOC / Vue d'ensemble</div>
+      <div><button class="bouton-menu" id="btn-menu">☰</button> <span class="fil-ariane" id="fil-ariane">SOC / Vue d'ensemble</span></div>
       <div class="horloge" id="horloge">--:--:--</div>
     </div>
 
@@ -55,6 +61,7 @@
           <p class="aide" id="derniere-analyse">Aucune analyse encore. Lance la première !</p></div>
         <button class="bouton" id="btn-analyse"><span>▶</span> Lancer une analyse</button>
       </header>
+      <div class="bandeau" id="bandeau-2fa" hidden><span><b>Double authentification désactivée.</b> Active-la pour protéger l'accès et pouvoir ouvrir la plateforme depuis ton téléphone.</span><a class="bouton bouton-petit" href="#parametres">Activer</a></div>
       <div class="niveau" id="niveau-menace"><span class="niveau-label">NIVEAU DE MENACE</span><b>—</b><span class="niveau-texte"></span></div>
       <div class="tuiles">
         <div class="tuile"><span>Alertes ouvertes</span><b id="kpi-ouvertes">0</b><div class="mini-gravites" id="kpi-gravites"></div></div>
@@ -124,9 +131,61 @@
         <button class="bouton-fantome" id="poste-actualiser">Actualiser</button></header>
       <div class="onglets" data-groupe="poste"><button class="actif" data-onglet="protections">Protections</button><button data-onglet="processus">Processus</button><button data-onglet="reseau">Réseau</button><button data-onglet="demarrage">Démarrage</button></div>
       <div class="onglet-contenu" data-groupe="poste" data-onglet="protections"><div id="poste-protections"></div></div>
-      <div class="onglet-contenu" data-groupe="poste" data-onglet="processus" hidden><input type="text" class="recherche" data-table="table-processus" placeholder="Filtrer…"><div class="carte sans-marge"><table class="tableau"><thead><tr><th>PID</th><th>Programme</th><th>Chemin</th><th>Utilisateur</th><th>RAM</th></tr></thead><tbody id="table-processus"></tbody></table></div></div>
-      <div class="onglet-contenu" data-groupe="poste" data-onglet="reseau" hidden><input type="text" class="recherche" data-table="table-reseau" placeholder="Filtrer…"><div id="reseau-erreur"></div><div class="carte sans-marge"><table class="tableau"><thead><tr><th>Programme</th><th>Local</th><th>Distant</th><th>État</th></tr></thead><tbody id="table-reseau"></tbody></table></div></div>
+      <div class="onglet-contenu" data-groupe="poste" data-onglet="processus" hidden><input type="text" class="recherche" data-table="table-processus" placeholder="Filtrer…"><div class="carte sans-marge"><table class="tableau"><thead><tr><th>PID</th><th>Programme</th><th>Chemin</th><th>Utilisateur</th><th>RAM</th><th></th></tr></thead><tbody id="table-processus"></tbody></table></div></div>
+      <div class="onglet-contenu" data-groupe="poste" data-onglet="reseau" hidden><input type="text" class="recherche" data-table="table-reseau" placeholder="Filtrer…"><div id="reseau-erreur"></div><div class="carte sans-marge"><table class="tableau"><thead><tr><th>Programme</th><th>Local</th><th>Distant</th><th>État</th><th></th></tr></thead><tbody id="table-reseau"></tbody></table></div></div>
       <div class="onglet-contenu" data-groupe="poste" data-onglet="demarrage" hidden><div class="carte sans-marge"><table class="tableau"><thead><tr><th>Nom</th><th>Commande</th><th>Emplacement</th></tr></thead><tbody id="table-demarrage"></tbody></table></div></div>
+    </section>
+
+
+    <!-- ================= Réseau local ================= -->
+    <section class="page" id="page-reseau">
+      <header class="entete"><div><p class="surtitre">Découverte</p><h1>Réseau local</h1><p class="aide">Les appareils connectés à ton Wi-Fi / ta box. Approuve ceux que tu reconnais : tout nouvel appareil inconnu déclenchera une alerte. À utiliser uniquement sur ton propre réseau.</p></div>
+        <button class="bouton" id="btn-scan-reseau">⌬ Scanner mon réseau</button></header>
+      <p class="petit" id="reseau-infos"></p>
+      <div class="carte sans-marge"><table class="tableau"><thead><tr><th>État</th><th>Appareil</th><th>IP</th><th>MAC</th><th>Fabricant</th><th>Vu</th><th></th></tr></thead><tbody id="table-appareils"></tbody></table></div>
+    </section>
+
+    <!-- ================= Réponse ================= -->
+    <section class="page" id="page-reponse">
+      <header class="entete"><div><p class="surtitre">Réponse aux incidents</p><h1>Réponse en un clic</h1><p class="aide">Bloque une adresse IP dans le pare-feu Windows ou arrête un processus. Ces boutons existent aussi dans les alertes et la surveillance du poste. Il faut lancer Docteur PC en administrateur.</p></div></header>
+      <div class="grille-2">
+        <div class="carte"><h2>Bloquer une adresse IP</h2>
+          <form id="form-bloquer" class="formulaire ligne"><input id="ip-bloquer" type="text" placeholder="ex. 203.0.113.7" required><button class="bouton" type="submit">Bloquer</button></form>
+          <h3>IP bloquées</h3><div id="liste-bloquees"></div></div>
+        <div class="carte"><h2>Journal des actions</h2><div id="journal-actions"></div></div>
+      </div>
+    </section>
+
+    <!-- ================= Rapports ================= -->
+    <section class="page" id="page-rapports">
+      <header class="entete"><div><p class="surtitre">Reporting</p><h1>Rapports PDF</h1><p class="aide">Un rapport de sécurité est créé automatiquement chaque semaine (alertes, incidents, actions, audits, appareils). Tu peux aussi en générer un tout de suite.</p></div>
+        <button class="bouton" id="btn-rapport">⎙ Générer maintenant</button></header>
+      <div class="carte sans-marge"><table class="tableau"><thead><tr><th>Créé le</th><th>Période</th><th>Fichier</th><th></th></tr></thead><tbody id="table-rapports"></tbody></table></div>
+    </section>
+
+    <!-- ================= Paramètres ================= -->
+    <section class="page" id="page-parametres">
+      <header class="entete"><div><p class="surtitre">Sécurité du compte</p><h1>Paramètres &amp; accès mobile</h1></div></header>
+      <div class="grille-2">
+        <div class="carte"><h2>Double authentification (2FA)</h2><div id="zone-2fa"></div></div>
+        <div class="carte"><h2>Accès depuis ton téléphone</h2><div id="zone-mobile"></div></div>
+      </div>
+      <div class="grille-2" style="margin-top:16px">
+        <div class="carte"><h2>Changer le mot de passe</h2>
+          <form id="form-mdp-change" class="formulaire">
+            <label>Mot de passe actuel<input id="mdp-ancien" type="password" autocomplete="current-password" required></label>
+            <label>Nouveau mot de passe (10 caractères minimum)<input id="mdp-nouveau" type="password" autocomplete="new-password" minlength="10" required></label>
+            <button class="bouton" type="submit">Changer</button>
+          </form></div>
+        <div class="carte"><h2>Depuis n'importe où (Tailscale, gratuit)</h2>
+          <ol class="etapes">
+            <li>Installe <b>Tailscale</b> sur le PC et sur ton téléphone : <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a> (gratuit).</li>
+            <li>Connecte-toi avec le <b>même compte</b> sur les deux.</li>
+            <li>Lance Docteur PC avec <code>uvicorn backend.main:app --host 0.0.0.0</code>.</li>
+            <li>Sur le téléphone, ouvre <code>http://NOM-DU-PC:8000</code> (le nom est affiché dans l'appli Tailscale).</li>
+          </ol>
+          <p class="petit">Tailscale crée un réseau privé chiffré entre tes appareils : la plateforme n'est <b>pas</b> publiée sur internet.</p></div>
+      </div>
     </section>
 
     <!-- ================= Renseignement ================= -->

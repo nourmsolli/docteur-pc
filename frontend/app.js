@@ -24,9 +24,10 @@ function el(tag, classe, texte) {
 async function api(chemin, donnees, methode) {
   const rep = await fetch(chemin, {
     method: methode || (donnees ? "POST" : "GET"),
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-DocteurPC": "1" },
     body: donnees ? JSON.stringify(donnees) : undefined,
   });
+  if (rep.status === 401 && !chemin.startsWith("/api/auth/")) { location.href = "/"; throw new Error("Connexion requise."); }
   const json = await rep.json().catch(() => ({}));
   if (!rep.ok) throw new Error(typeof json.detail === "string" ? json.detail : "Données invalides.");
   return json;
@@ -135,6 +136,8 @@ const pages = {
   site: [null, "Audits / Site"], code: [null, "Audits / Code"], dependances: [null, "Audits / Dépendances"],
   historique: [chargerHistorique, "Audits / Historique"], assistant: [null, "Outils / Assistant IA"],
   motdepasse: [null, "Outils / Mot de passe"], diagnostic: [chargerDiagnostic, "Outils / Diagnostic PC"],
+  reseau: [chargerReseau, "SOC / Réseau local"], reponse: [chargerReponse, "SOC / Réponse"],
+  rapports: [chargerRapports, "SOC / Rapports PDF"], parametres: [chargerParametres, "Outils / Paramètres"],
 };
 function afficherPage() {
   let nom = location.hash.slice(1) || "soc";
@@ -142,6 +145,7 @@ function afficherPage() {
   $$(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + nom));
   $$("#nav a").forEach((a) => a.classList.toggle("actif", a.dataset.page === nom));
   $("#fil-ariane").textContent = pages[nom][1];
+  $(".menu").classList.remove("ouvert");
   if (pages[nom][0]) pages[nom][0]();
   window.scrollTo(0, 0);
 }
@@ -164,6 +168,43 @@ async function chargerEtat() {
 }
 chargerEtat();
 setInterval(chargerEtat, 60000);
+
+let etatAuth = {};
+async function chargerAuth() {
+  etatAuth = await api("/api/auth/etat").catch(() => ({}));
+  $("#etat-2fa").className = "voyant " + (etatAuth.deux_facteurs ? "ok" : "moyen");
+  $("#etat-2fa-texte").textContent = etatAuth.deux_facteurs ? "2FA active" : "2FA désactivée";
+  $("#bandeau-2fa").hidden = !!etatAuth.deux_facteurs;
+}
+chargerAuth();
+$("#btn-menu").addEventListener("click", () => $(".menu").classList.toggle("ouvert"));
+$("#btn-deconnexion").addEventListener("click", async () => { await api("/api/auth/deconnexion", {}); location.href = "/"; });
+
+// Bouton à deux clics : le premier demande confirmation, le second agit
+function boutonConfirme(texte, classe, action) {
+  const b = el("button", classe || "bouton-fantome bouton-petit", texte);
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    if (!b.dataset.confirme) {
+      b.dataset.confirme = 1; b.textContent = "Confirmer ?"; b.classList.add("confirmer");
+      setTimeout(() => { delete b.dataset.confirme; b.textContent = texte; b.classList.remove("confirmer"); }, 4000);
+      return;
+    }
+    b.disabled = true;
+    try { await action(); } catch (err) { toast(err.message); }
+    b.disabled = false; delete b.dataset.confirme; b.textContent = texte; b.classList.remove("confirmer");
+  };
+  return b;
+}
+async function bloquerIP(ip) { const r = await api("/api/reponse/bloquer-ip", { ip }); toast(r.message); }
+async function arreterPid(pid) { const r = await api("/api/reponse/arreter", { pid }); toast(r.message); }
+function premiereIpPublique(texte) {
+  for (const m of (texte || "").matchAll(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/g)) {
+    const [a, b] = m[1].split(".").map(Number);
+    if (!(a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || a === 0)) return m[1];
+  }
+  return null;
+}
 
 // ================= Vue d'ensemble SOC =================
 async function chargerSoc() {
@@ -383,6 +424,8 @@ async function ouvrirAlerte(id) {
     b.onclick = async () => { await api("/api/soc/alertes/statut", { ids: [a.id], statut: s }); toast("Statut mis à jour"); fermerTiroir(); chargerAlertes(); chargerSoc(); };
     actions.append(b);
   }
+  const ipAlerte = premiereIpPublique(`${a.titre} ${a.detail}`);
+  if (ipAlerte) actions.append(boutonConfirme(`⛔ Bloquer ${ipAlerte}`, "bouton-fantome bouton-petit", () => bloquerIP(ipAlerte)));
   const bIa = el("button", "bouton bouton-petit", "✦ Analyser avec l'IA");
   const zoneIa = el("div");
   bIa.onclick = async () => {
@@ -547,7 +590,8 @@ async function chargerPoste(onglet) {
       for (const p of r.processus) {
         const tr = el("tr", p.drapeaux.length ? "suspect" : "");
         if (p.drapeaux.length) tr.title = p.drapeaux.join(", ");
-        tr.append(cellule(p.pid, "mono"), cellule(p.nom), cellule(p.chemin, "coupe mono"), cellule(p.utilisateur, "petit"), cellule(`${p.ram_mo} Mo`, "mono"));
+        const stop = boutonConfirme("Arrêter", "bouton-fantome bouton-petit bouton-danger", async () => { await arreterPid(p.pid); tr.remove(); });
+        tr.append(cellule(p.pid, "mono"), cellule(p.nom), cellule(p.chemin, "coupe mono"), cellule(p.utilisateur, "petit"), cellule(`${p.ram_mo} Mo`, "mono"), cellule(stop));
         tb.append(tr);
       }
     }
@@ -560,7 +604,9 @@ async function chargerPoste(onglet) {
         const grave = c.drapeaux.includes("CONNEXION_MALVEILLANTE") || c.drapeaux.includes("PORT_SUSPECT");
         const tr = el("tr", grave ? "suspect" : c.drapeaux.length ? "suspect-moyen" : "");
         if (c.drapeaux.length) tr.title = c.drapeaux.join(", ");
-        tr.append(cellule(c.programme), cellule(c.local, "mono"), cellule(c.distant || "—", "mono"), cellule(c.etat, "petit"));
+        const ipD = premiereIpPublique(c.distant);
+        tr.append(cellule(c.programme), cellule(c.local, "mono"), cellule(c.distant || "—", "mono"), cellule(c.etat, "petit"),
+          cellule(ipD ? boutonConfirme("Bloquer", "bouton-fantome bouton-petit bouton-danger", () => bloquerIP(ipD)) : ""));
         tb.append(tr);
       }
     }
@@ -610,6 +656,153 @@ async function chargerProtections() {
   z.replaceChildren(g);
   if (r.alertes.length) z.append(el("p", "erreur-txt", `${r.alertes.length} problème(s) de protection : ils apparaissent dans les alertes après une analyse.`));
 }
+
+// ================= Réseau local =================
+function dessinerAppareils(liste) {
+  const tb = $("#table-appareils");
+  if (!liste.length) { ligneVide(tb, 7, "Aucun appareil encore. Clique sur « Scanner mon réseau »."); return; }
+  tb.replaceChildren();
+  for (const a of liste) {
+    const tr = el("tr", a.approuve ? "" : "suspect-moyen");
+    const etat = el("span", "statut " + (a.approuve ? "resolue" : "en_cours"), a.approuve ? "Approuvé" : "Inconnu");
+    const nom = el("div", "appareil-nom");
+    const champ = el("input"); champ.type = "text"; champ.value = a.surnom || ""; champ.placeholder = a.nom_reseau || "Donne-lui un nom…";
+    champ.onchange = () => api(`/api/reseau-local/appareils/${a.mac}`, { surnom: champ.value }, "PATCH").then(() => toast("Nom enregistré"));
+    nom.append(champ);
+    if (a.nom_reseau) nom.append(el("small", "petit", a.nom_reseau));
+    const act = el("td");
+    const bApp = el("button", "bouton-fantome bouton-petit", a.approuve ? "Retirer" : "✓ Approuver");
+    bApp.onclick = async () => { await api(`/api/reseau-local/appareils/${a.mac}`, { approuve: !a.approuve }, "PATCH"); chargerReseau(); };
+    act.append(bApp, boutonConfirme("Oublier", "bouton-fantome bouton-petit bouton-danger", async () => { await api(`/api/reseau-local/appareils/${a.mac}`, null, "DELETE"); chargerReseau(); }));
+    tr.append(cellule(etat), cellule(nom), cellule(a.ip, "mono"), cellule(a.mac, "mono"), cellule(a.fabricant, "petit"), cellule(dateFr(a.dernier_vu), "date"), act);
+    tb.append(tr);
+  }
+}
+async function chargerReseau() {
+  try {
+    const r = await api("/api/reseau-local/appareils");
+    $("#reseau-infos").textContent = r.reseaux.map((x) => `${x.interface} : ${x.reseau} (ce PC = ${x.ip})`).join(" · ");
+    dessinerAppareils(r.appareils);
+  } catch (e) { toast(e.message); }
+}
+$("#btn-scan-reseau").addEventListener("click", async (ev) => {
+  const b = ev.currentTarget; b.disabled = true; b.textContent = "Scan en cours (≈ 15 s)…";
+  try {
+    const r = await api("/api/reseau-local/scan", {});
+    if (r.infos.erreur) toast(r.infos.erreur);
+    else toast(`${r.infos.nb_trouves} appareil(s) trouvé(s), ${r.infos.nouvelles_alertes} nouvelle(s) alerte(s)`);
+    dessinerAppareils(r.appareils);
+  } catch (e) { toast(e.message); }
+  b.disabled = false; b.textContent = "⌬ Scanner mon réseau";
+});
+
+// ================= Réponse =================
+const NOMS_ACTIONS = { bloquer_ip: "Blocage IP", debloquer_ip: "Déblocage IP", arreter_processus: "Arrêt processus" };
+async function chargerReponse() {
+  try {
+    const r = await api("/api/reponse/journal");
+    const lb = $("#liste-bloquees");
+    lb.replaceChildren();
+    if (!r.bloquees.length) lb.append(el("p", "petit", "Aucune IP bloquée."));
+    const tb = el("tbody");
+    for (const b of r.bloquees) {
+      const tr = el("tr");
+      tr.append(cellule(b.ip, "mono"), cellule(dateFr(b.date), "date"),
+        cellule(boutonConfirme("Débloquer", "bouton-fantome bouton-petit", async () => { const x = await api("/api/reponse/debloquer-ip", { ip: b.ip }); toast(x.message); chargerReponse(); })));
+      tb.append(tr);
+    }
+    if (r.bloquees.length) { const t = el("table", "tableau"); t.append(tb); lb.append(t); }
+    const ja = $("#journal-actions");
+    ja.replaceChildren();
+    if (!r.actions.length) { ja.append(el("p", "petit", "Aucune action pour l'instant.")); return; }
+    const tb2 = el("tbody");
+    for (const a of r.actions) {
+      const tr = el("tr");
+      const res = el("span", "", a.resultat); res.style.color = a.ok ? "var(--ok)" : "var(--critique)";
+      tr.append(cellule(dateFr(a.date), "date"), cellule(NOMS_ACTIONS[a.type] || a.type), cellule(a.cible, "mono"), cellule(res));
+      tb2.append(tr);
+    }
+    const t2 = el("table", "tableau"); t2.append(tb2); ja.append(t2);
+  } catch (e) { toast(e.message); }
+}
+$("#form-bloquer").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try { await bloquerIP($("#ip-bloquer").value); $("#ip-bloquer").value = ""; } catch (e) { toast(e.message); }
+  chargerReponse();
+});
+
+// ================= Rapports PDF =================
+async function chargerRapports() {
+  const tb = $("#table-rapports");
+  const liste = await api("/api/rapports").catch(() => []);
+  if (!liste.length) { ligneVide(tb, 4, "Aucun rapport encore. Le premier sera créé automatiquement après une semaine, ou clique sur « Générer maintenant »."); return; }
+  tb.replaceChildren();
+  for (const r of liste) {
+    const a = el("a", "bouton-fantome bouton-petit", "⤓ Ouvrir le PDF");
+    a.href = `/api/rapports/${encodeURIComponent(r.fichier)}`; a.target = "_blank";
+    const tr = el("tr");
+    tr.append(cellule(dateFr(r.date), "date"), cellule(`${dateFr(r.debut)} → ${dateFr(r.fin)}`, "petit"), cellule(r.fichier, "mono"), cellule(a));
+    tb.append(tr);
+  }
+}
+$("#btn-rapport").addEventListener("click", async (ev) => {
+  const b = ev.currentTarget; b.disabled = true;
+  try { await api("/api/rapports", {}); toast("Rapport créé"); chargerRapports(); } catch (e) { toast(e.message); }
+  b.disabled = false;
+});
+
+// ================= Paramètres et accès mobile =================
+async function chargerParametres() {
+  await chargerAuth();
+  const z = $("#zone-2fa");
+  z.replaceChildren();
+  if (etatAuth.deux_facteurs) {
+    z.append(el("p", "ok-txt", "✓ La double authentification est active. Un code de ton téléphone est demandé à chaque connexion."));
+  } else {
+    z.append(el("p", "aide", "Installe une appli gratuite comme Google Authenticator ou Microsoft Authenticator sur ton téléphone, puis :"));
+    const b = el("button", "bouton", "Activer la double authentification");
+    b.onclick = async () => {
+      try {
+        const r = await api("/api/auth/2fa/preparer", {});
+        const etapes = el("ol", "etapes");
+        etapes.append(el("li", "", "Dans l'appli, appuie sur « + » puis « Scanner un QR code »."), el("li", "", "Scanne ce code :"));
+        const qr = el("div", "qr"); qr.innerHTML = r.qr_svg; // SVG généré par notre serveur
+        const cle = el("p", "petit mono", `Ou saisis la clé : ${r.secret}`);
+        const f = el("form", "formulaire ligne");
+        const champ = el("input"); champ.type = "text"; champ.inputMode = "numeric"; champ.maxLength = 6; champ.placeholder = "Code à 6 chiffres"; champ.required = true;
+        const ok = el("button", "bouton", "Valider"); ok.type = "submit";
+        f.append(champ, ok);
+        f.onsubmit = async (e) => {
+          e.preventDefault();
+          try { await api("/api/auth/2fa/activer", { code: champ.value }); toast("Double authentification activée !"); chargerParametres(); }
+          catch (err) { toast(err.message); }
+        };
+        z.replaceChildren(etapes, qr, cle, el("p", "aide", "3. Tape le code à 6 chiffres affiché par l'appli :"), f);
+      } catch (e) { toast(e.message); }
+    };
+    z.append(b);
+  }
+  const m = $("#zone-mobile");
+  try {
+    const a = await api("/api/acces");
+    m.replaceChildren();
+    if (!a.deux_facteurs) { m.append(el("p", "info-txt", "Active d'abord la double authentification : sans elle, l'accès depuis un autre appareil est refusé.")); return; }
+    if (!a.ecoute_reseau) {
+      m.append(el("p", "aide", "Le serveur n'accepte pour l'instant que ce PC. Pour l'ouvrir à ton Wi-Fi, arrête-le (Ctrl+C) puis relance-le avec :"),
+        el("pre", "preuves", "uvicorn backend.main:app --host 0.0.0.0"),
+        el("p", "petit", "Windows demandera d'autoriser Python dans le pare-feu : coche seulement « Réseaux privés »."));
+      return;
+    }
+    m.append(el("p", "aide", "Ton téléphone doit être sur le même Wi-Fi. Scanne ce code avec l'appareil photo :"));
+    if (a.qr_svg) { const qr = el("div", "qr"); qr.innerHTML = a.qr_svg; m.append(qr); }
+    for (const u of a.adresses) m.append(el("p", "mono", u));
+  } catch (e) { m.replaceChildren(el("p", "erreur-txt", e.message)); }
+}
+$("#form-mdp-change").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try { await api("/api/auth/mdp", { ancien: $("#mdp-ancien").value, nouveau: $("#mdp-nouveau").value }); toast("Mot de passe changé : reconnecte-toi"); setTimeout(() => (location.href = "/"), 1500); }
+  catch (e) { toast(e.message); }
+});
 
 // ================= Renseignement =================
 async function chargerTI() {

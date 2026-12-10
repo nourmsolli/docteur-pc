@@ -58,6 +58,10 @@ REGLES = {
                            "Un outil de scan automatique a visité ton site. Bloque l'IP si les scans continuent."),
     "WEB_INJECTION_CMD":  ("critique", "T1059",     "Exécution de commandes",
                            "Tentative d'exécuter des commandes sur le serveur. Vérifie qu'aucune entrée utilisateur n'arrive dans une commande système."),
+    "APPAREIL_INCONNU":   ("moyen",    "T1200",     "Ajout de matériel",
+                           "Un appareil jamais vu s'est connecté à ton réseau. Si tu ne le reconnais pas, change le mot de passe du Wi-Fi."),
+    "ACCES_PLATEFORME":   ("eleve",    "T1110",     "Force brute",
+                           "Plusieurs connexions ratées à Docteur PC. Si ce n'est pas toi, vérifie qui a accès à ton réseau."),
     "IOC_CORRESPONDANCE": ("critique", "T1071",     "Communication avec un serveur de commande",
                            "Cet indicateur figure dans une liste de menaces connues."),
 }
@@ -69,7 +73,7 @@ TACTIQUES = {  # technique -> tactique (pour les graphiques)
     "T1562.004": "Évasion des défenses", "T1059.001": "Exécution", "T1059": "Exécution",
     "T1036.005": "Évasion des défenses", "T1588.002": "Développement de ressources",
     "T1071": "Commande et contrôle", "T1571": "Commande et contrôle", "T1133": "Accès initial",
-    "T1547.001": "Persistance", "T1190": "Accès initial", "T1083": "Découverte", "T1595": "Reconnaissance",
+    "T1547.001": "Persistance", "T1200": "Accès initial", "T1190": "Accès initial", "T1083": "Découverte", "T1595": "Reconnaissance",
 }
 
 

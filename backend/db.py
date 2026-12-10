@@ -248,3 +248,95 @@ def resume_soc():
         "derniere_analyse": ({**dict(derniere), "resume": json.loads(derniere["resume"])} if derniere else None),
         "recentes": recentes,
     }
+
+
+# ======================= Réseau local, réponses, rapports =======================
+
+def initialiser_v4():
+    with connexion() as con:
+        con.executescript("""
+            CREATE TABLE IF NOT EXISTS appareils (
+                mac TEXT PRIMARY KEY, ip TEXT, nom_reseau TEXT, fabricant TEXT,
+                surnom TEXT DEFAULT '', approuve INTEGER DEFAULT 0, premier_vu TEXT, dernier_vu TEXT
+            );
+            CREATE TABLE IF NOT EXISTS actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT, type TEXT, cible TEXT, resultat TEXT, ok INTEGER, actif INTEGER DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS rapports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, fichier TEXT, debut TEXT, fin TEXT
+            );
+        """)
+
+
+def lister_appareils():
+    with connexion() as con:
+        return [dict(l) for l in con.execute("SELECT * FROM appareils ORDER BY approuve, dernier_vu DESC").fetchall()]
+
+
+def enregistrer_appareil(a):
+    with connexion() as con:
+        con.execute("""INSERT INTO appareils (mac, ip, nom_reseau, fabricant, premier_vu, dernier_vu) VALUES (?,?,?,?,?,?)
+                       ON CONFLICT(mac) DO UPDATE SET ip = excluded.ip, dernier_vu = excluded.dernier_vu,
+                       nom_reseau = CASE WHEN excluded.nom_reseau != '' THEN excluded.nom_reseau ELSE nom_reseau END""",
+                    (a["mac"], a["ip"], a["nom_reseau"], a["fabricant"], maintenant(), maintenant()))
+
+
+def modifier_appareil(mac, surnom=None, approuve=None):
+    with connexion() as con:
+        if surnom is not None:
+            con.execute("UPDATE appareils SET surnom = ? WHERE mac = ?", (surnom, mac))
+        if approuve is not None:
+            con.execute("UPDATE appareils SET approuve = ? WHERE mac = ?", (int(approuve), mac))
+
+
+def supprimer_appareil(mac):
+    with connexion() as con:
+        con.execute("DELETE FROM appareils WHERE mac = ?", (mac,))
+
+
+def journaliser_action(type_, cible, resultat, ok):
+    with connexion() as con:
+        con.execute("INSERT INTO actions (date, type, cible, resultat, ok) VALUES (?,?,?,?,?)",
+                    (maintenant(), type_, cible, resultat, int(ok)))
+
+
+def lister_actions(limite=200):
+    with connexion() as con:
+        return [dict(l) for l in con.execute("SELECT * FROM actions ORDER BY id DESC LIMIT ?", (limite,)).fetchall()]
+
+
+def desactiver_blocage(ip):
+    with connexion() as con:
+        con.execute("UPDATE actions SET actif = 0 WHERE type = 'bloquer_ip' AND cible = ?", (ip,))
+
+
+def ip_bloquees():
+    with connexion() as con:
+        return [dict(l) for l in con.execute(
+            "SELECT cible AS ip, MAX(date) AS date FROM actions WHERE type = 'bloquer_ip' AND ok = 1 AND actif = 1 GROUP BY cible").fetchall()]
+
+
+def enregistrer_rapport(fichier, debut, fin):
+    with connexion() as con:
+        con.execute("INSERT INTO rapports (date, fichier, debut, fin) VALUES (?,?,?,?)", (maintenant(), fichier, debut, fin))
+
+
+def lister_rapports():
+    with connexion() as con:
+        return [dict(l) for l in con.execute("SELECT * FROM rapports ORDER BY id DESC").fetchall()]
+
+
+def donnees_periode(debut, fin):
+    """Tout ce qu'il faut pour le rapport hebdomadaire."""
+    with connexion() as con:
+        q = lambda sql, *p: [dict(l) for l in con.execute(sql, p).fetchall()]
+        return {
+            "alertes": q("SELECT * FROM alertes WHERE date BETWEEN ? AND ? ORDER BY id", debut, fin),
+            "ouvertes": q("SELECT gravite, COUNT(*) AS n FROM alertes WHERE statut IN ('nouvelle','en_cours') GROUP BY gravite"),
+            "incidents": q("SELECT * FROM incidents WHERE date_maj BETWEEN ? AND ? OR statut != 'clos'", debut, fin),
+            "actions": q("SELECT * FROM actions WHERE date BETWEEN ? AND ?", debut, fin),
+            "audits": q("SELECT type, cible, score, date FROM audits WHERE date BETWEEN ? AND ?", debut, fin),
+            "appareils": q("SELECT * FROM appareils"),
+            "analyses": q("SELECT COUNT(*) AS n FROM analyses WHERE date BETWEEN ? AND ?", debut, fin),
+        }

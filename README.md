@@ -13,6 +13,11 @@ Une **plateforme SOC** (Security Operations Center, « centre de sécurité ») 
 | **Surveillance du poste** | Antivirus et pare-feu, processus suspects (faux fichiers système, dossiers temporaires, outils d'attaque), connexions réseau, programmes au démarrage |
 | **Renseignement** | Listes gratuites de menaces (abuse.ch Feodo/URLhaus/MalwareBazaar, Emerging Threats) + vérification d'une IP, d'un domaine, d'une URL ou d'un fichier (empreinte SHA-256) |
 
+| **Réseau local** | Liste les appareils connectés à ton Wi-Fi, tu approuves ceux que tu connais ; un appareil inconnu déclenche une alerte |
+| **Réponse** | Bloquer une IP dans le pare-feu Windows ou arrêter un processus en un clic (avec confirmation), journal des actions. Option `AUTO_BLOQUER=1` pour bloquer seul les IP malveillantes |
+| **Rapports PDF** | Rapport de sécurité généré chaque semaine automatiquement (dossier `rapports/`), ou à la demande |
+| **Connexion** | Mot de passe + double authentification (Google/Microsoft Authenticator), blocage 15 min après 5 erreurs |
+
 Chaque règle de détection est reliée à une technique **MITRE ATT&CK** (la référence mondiale des techniques d'attaque).
 
 > 💡 Pour lire le journal « Sécurité » de Windows (connexions ratées, comptes…), lance VS Code **en administrateur** (clic droit → Exécuter en tant qu'administrateur) avant de démarrer le serveur.
@@ -43,11 +48,15 @@ docteur-pc/
 ├── backend/
 │   ├── main.py          ← le serveur : toutes les routes /api/...
 │   ├── ia.py            ← l'IA (Ollama gratuit, ou Claude)
+│   ├── auth.py          ← connexion + double authentification
+│   ├── rapport_pdf.py   ← rapport PDF hebdomadaire
 │   ├── soc/             ← le centre de sécurité
 │   │   ├── regles.py        ← les règles de détection + MITRE ATT&CK
 │   │   ├── journaux.py      ← journaux Windows et fichiers de logs
 │   │   ├── endpoint.py      ← processus, réseau, démarrage, antivirus
 │   │   ├── renseignement.py ← listes de menaces gratuites
+│   │   ├── reseau_local.py  ← scan des appareils du Wi-Fi
+│   │   ├── reponse.py       ← bloquer une IP, arrêter un processus
 │   │   └── moteur.py        ← lance toutes les analyses
 │   ├── db.py            ← la base SQLite (audits, alertes, incidents)
 │   ├── audit_site.py    ← l'audit passif d'un site
@@ -123,6 +132,24 @@ Puis ouvre **http://127.0.0.1:8000** dans ton navigateur. 🎉
 `--reload` relance le serveur tout seul quand tu modifies un fichier. Pour arrêter : **Ctrl + C** dans le terminal.
 
 Autre façon : dans VS Code, touche **F5** (configuration « Lancer Docteur PC » déjà prête).
+
+### 5. Première connexion
+
+Au premier lancement, la page te demande de **créer ton compte** (identifiant + mot de passe de 10 caractères minimum). Va ensuite dans **Paramètres** et active la **double authentification** : scanne le QR code avec Google Authenticator ou Microsoft Authenticator.
+
+## Ouvrir la plateforme depuis ton téléphone
+
+**À la maison (même Wi-Fi)** — la double authentification doit être active :
+1. Lance le serveur avec : `uvicorn backend.main:app --host 0.0.0.0`
+2. Windows demande d'autoriser Python : coche seulement **Réseaux privés**.
+3. Dans **Paramètres**, scanne le QR code avec ton téléphone.
+
+**De partout (gratuit et privé, avec Tailscale)** :
+1. Installe Tailscale sur le PC et le téléphone (https://tailscale.com/download), même compte.
+2. Lance le serveur avec `--host 0.0.0.0` comme ci-dessus.
+3. Sur le téléphone : `http://NOM-DU-PC:8000` (le nom est affiché dans l'appli Tailscale).
+
+Tailscale relie tes appareils par un tunnel chiffré : la plateforme n'est **pas** publiée sur internet. Sans double authentification, le serveur refuse tout accès qui ne vient pas du PC lui-même.
 
 ## Mettre à jour (quand une nouvelle version sort)
 

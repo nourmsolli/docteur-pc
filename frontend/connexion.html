@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion · Docteur PC SOC</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2306090d'/><path d='M16 5l9 3.5v7c0 6-4 9.5-9 11-5-1.5-9-5-9-11v-7z' fill='none' stroke='%2300e5a8' stroke-width='2'/><circle cx='16' cy='15' r='3' fill='%2300e5a8'/></svg>">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="page-connexion">
+  <main class="boite-connexion carte">
+    <div class="marque">
+      <svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"><path d="M16 3l11 4.2v8.3c0 7-4.7 11.3-11 13.2C9.7 26.8 5 22.5 5 15.5V7.2z" fill="none" stroke="var(--accent)" stroke-width="1.8"/><circle cx="16" cy="15" r="3.4" fill="var(--accent)"/></svg>
+      <div><b>DOCTEUR<span>PC</span></b><small>Security Operations Center</small></div>
+    </div>
+    <p class="surtitre" id="c-surtitre">Accès sécurisé</p>
+    <h1 id="c-titre">Connexion</h1>
+    <p class="aide" id="c-aide"></p>
+    <form id="c-form" class="formulaire">
+      <label>Identifiant<input id="c-nom" type="text" autocomplete="username" required minlength="3"></label>
+      <label>Mot de passe<input id="c-mdp" type="password" autocomplete="current-password" required></label>
+      <label id="c-bloc-confirm" hidden>Confirme le mot de passe<input id="c-confirm" type="password" autocomplete="new-password"></label>
+      <label id="c-bloc-code" hidden>Code de double authentification<input id="c-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
+      <p id="c-erreur" class="erreur-txt" hidden></p>
+      <button class="bouton" type="submit" id="c-bouton">Se connecter</button>
+    </form>
+  </main>
+  <script src="/static/connexion.js"></script>
+</body>
+</html>

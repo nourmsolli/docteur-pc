@@ -4,15 +4,18 @@ Lancer depuis le dossier du projet :
     uvicorn backend.main:app --reload
 puis ouvrir http://127.0.0.1:8000 dans le navigateur.
 """
+import io
 import os
 import platform
+import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -20,13 +23,13 @@ from pydantic import BaseModel, Field
 RACINE = Path(__file__).resolve().parent.parent
 load_dotenv(RACINE / ".env")
 
-from . import db, ia  # noqa: E402
+from . import auth, db, ia, rapport_pdf  # noqa: E402
 from .audit_code import auditer_code  # noqa: E402
 from .audit_deps import auditer_dependances  # noqa: E402
 from .audit_site import auditer_site  # noqa: E402
 from .diagnostic import diagnostic  # noqa: E402
 from .mot_de_passe import analyser  # noqa: E402
-from .soc import endpoint, journaux, moteur  # noqa: E402
+from .soc import endpoint, journaux, moteur, reponse, reseau_local  # noqa: E402
 from .soc.regles import alerte  # noqa: E402
 from .soc.renseignement import renseignement  # noqa: E402
 
@@ -39,28 +42,69 @@ CONSIGNE = (
 GRAVITES = "^(critique|eleve|moyen|faible|info)$"
 
 
-# ---------- Analyse automatique en arrière-plan ----------
-def boucle_analyse(arret, minutes):
-    while not arret.wait(minutes * 60):
+# ---------- Tâches automatiques en arrière-plan ----------
+def boucle_automatique(arret, minutes):
+    """Toutes les minutes : lance l'analyse quand c'est l'heure, et le rapport PDF chaque semaine."""
+    derniere = time.time()
+    while not arret.wait(60):
         try:
-            moteur.lancer_analyse()
-        except Exception as e:  # une analyse ratée ne doit jamais arrêter le serveur
-            print("Analyse automatique : erreur", e)
+            if minutes > 0 and time.time() - derniere >= minutes * 60:
+                derniere = time.time()
+                moteur.lancer_analyse()
+            if rapport_pdf.rapport_du(7):
+                rapport_pdf.generer(7)
+        except Exception as e:  # une erreur ne doit jamais arrêter le serveur
+            print("Tâche automatique : erreur", e)
 
 
 @asynccontextmanager
 async def cycle_de_vie(app):
     db.initialiser()
     db.initialiser_soc()
+    db.initialiser_v4()
+    auth.initialiser()
     arret = threading.Event()
     minutes = int(os.getenv("ANALYSE_AUTO_MINUTES", "30"))
-    if minutes > 0:
-        threading.Thread(target=boucle_analyse, args=(arret, minutes), daemon=True).start()
+    threading.Thread(target=boucle_automatique, args=(arret, minutes), daemon=True).start()
     yield
     arret.set()
 
 
-app = FastAPI(title="Docteur PC SOC", version="3.0", lifespan=cycle_de_vie)
+app = FastAPI(title="Docteur PC SOC", version="4.0", lifespan=cycle_de_vie)
+FRONT = RACINE / "frontend"
+COOKIE = "dpc_session"
+LIBRES = {"/api/auth/etat", "/api/auth/creer", "/api/auth/connexion", "/connexion"}
+
+
+def est_local(request):
+    return request.client and request.client.host in ("127.0.0.1", "::1", "localhost")
+
+
+# ---------- Garde d'entrée : tout est protégé par la connexion ----------
+@app.middleware("http")
+async def garde(request: Request, suivant):
+    chemin = request.url.path
+    # Accès depuis un autre appareil (téléphone…) : seulement si la double authentification est active
+    if not est_local(request) and not auth.etat()["deux_facteurs"]:
+        return JSONResponse({"detail": "Accès à distance refusé : active d'abord la double authentification "
+                                       "sur le PC (page Paramètres)."}, status_code=403)
+    # Protection CSRF : les requêtes qui modifient quelque chose doivent venir de notre page
+    if chemin.startswith("/api/") and request.method != "GET" and request.headers.get("x-docteurpc") != "1":
+        return JSONResponse({"detail": "Requête refusée."}, status_code=403)
+    if chemin.startswith("/static/") or chemin in LIBRES or chemin.startswith("/docs") or chemin == "/openapi.json":
+        if chemin.startswith("/docs") or chemin == "/openapi.json":
+            if not auth.session_valide(request.cookies.get(COOKIE)):
+                return JSONResponse({"detail": "Connexion requise."}, status_code=401)
+        return await suivant(request)
+    if not auth.session_valide(request.cookies.get(COOKIE)):
+        if chemin.startswith("/api/"):
+            return JSONResponse({"detail": "Connexion requise."}, status_code=401)
+        return FileResponse(FRONT / "connexion.html")
+    reponse_http = await suivant(request)
+    reponse_http.headers["X-Frame-Options"] = "DENY"
+    reponse_http.headers["X-Content-Type-Options"] = "nosniff"
+    reponse_http.headers["Referrer-Policy"] = "no-referrer"
+    return reponse_http
 
 
 # ---------- Données reçues ----------
@@ -121,11 +165,125 @@ class DemandeIOC(BaseModel):
     valeur: str = Field(min_length=3, max_length=2000)
 
 
+class DemandeCompte(BaseModel):
+    nom: str = Field(min_length=3, max_length=50)
+    mot_de_passe: str = Field(min_length=10, max_length=200)
+
+
+class DemandeConnexion(BaseModel):
+    nom: str = Field(max_length=50)
+    mot_de_passe: str = Field(max_length=200)
+    code: str = Field(default="", max_length=10)
+
+
+class DemandeCode2FA(BaseModel):
+    code: str = Field(min_length=6, max_length=10)
+
+
+class DemandeMdpChange(BaseModel):
+    ancien: str = Field(max_length=200)
+    nouveau: str = Field(min_length=10, max_length=200)
+
+
+class DemandeIP(BaseModel):
+    ip: str = Field(min_length=3, max_length=60)
+
+
+class DemandePid(BaseModel):
+    pid: int
+
+
+class ModifAppareil(BaseModel):
+    surnom: str | None = Field(default=None, max_length=60)
+    approuve: bool | None = None
+
+
 def appeler_ia(messages, consigne=CONSIGNE):
     try:
         return ia.demander(messages, consigne)
     except ia.ErreurIA as e:
         raise HTTPException(e.code, str(e))
+
+
+# ======================= Connexion =======================
+def poser_cookie(reponse_http, request, jeton):
+    reponse_http.set_cookie(COOKIE, jeton, httponly=True, samesite="strict", max_age=auth.DUREE_SESSION,
+                            secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
+
+
+@app.get("/connexion")
+def page_connexion():
+    return FileResponse(FRONT / "connexion.html")
+
+
+@app.get("/api/auth/etat")
+def auth_etat(request: Request):
+    e = auth.etat()
+    e["connecte"] = auth.session_valide(request.cookies.get(COOKIE))
+    e["local"] = bool(est_local(request))
+    return e
+
+
+@app.post("/api/auth/creer")
+def auth_creer(demande: DemandeCompte, request: Request, reponse_http: Response):
+    if not est_local(request):
+        raise HTTPException(403, "Le compte se crée uniquement depuis le PC lui-même.")
+    try:
+        auth.creer_compte(demande.nom, demande.mot_de_passe)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    poser_cookie(reponse_http, request, auth.connecter(demande.nom, demande.mot_de_passe, "", request.client.host))
+    return {"ok": True}
+
+
+@app.post("/api/auth/connexion")
+def auth_connexion(demande: DemandeConnexion, request: Request, reponse_http: Response):
+    ip = request.client.host
+    try:
+        jeton = auth.connecter(demande.nom, demande.mot_de_passe, demande.code, ip)
+    except ValueError as e:
+        if auth.nb_echecs(ip) == auth.ESSAIS_MAX:
+            db.ajouter_alertes([alerte("ACCES_PLATEFORME", f"{auth.ESSAIS_MAX} connexions ratées à Docteur PC depuis {ip}",
+                                       "La connexion est bloquée 15 minutes pour cette adresse.", "Docteur PC",
+                                       f"login|{ip}|{time.strftime('%Y-%m-%d %H')}")])
+        raise HTTPException(401, str(e))
+    poser_cookie(reponse_http, request, jeton)
+    return {"ok": True}
+
+
+@app.post("/api/auth/deconnexion")
+def auth_deconnexion(request: Request, reponse_http: Response):
+    auth.deconnecter(request.cookies.get(COOKIE))
+    reponse_http.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
+@app.post("/api/auth/2fa/preparer")
+def auth_2fa_preparer(request: Request):
+    if not est_local(request):
+        raise HTTPException(403, "La double authentification se configure depuis le PC.")
+    try:
+        return auth.preparer_2fa()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/auth/2fa/activer")
+def auth_2fa_activer(demande: DemandeCode2FA):
+    try:
+        auth.activer_2fa(demande.code)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/auth/mdp")
+def auth_mdp(demande: DemandeMdpChange):
+    try:
+        auth.changer_mdp(demande.ancien, demande.nouveau)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 # ======================= Général =======================
@@ -270,6 +428,101 @@ def soc_protections():
     return resultat
 
 
+# ======================= Réseau local =======================
+@app.post("/api/reseau-local/scan")
+def reseau_scan():
+    appareils, alertes, infos = reseau_local.scanner()
+    infos["nouvelles_alertes"] = db.ajouter_alertes(alertes)
+    return {"appareils": appareils, "infos": infos}
+
+
+@app.get("/api/reseau-local/appareils")
+def reseau_appareils():
+    return {"appareils": db.lister_appareils(), "reseaux": reseau_local.interfaces()}
+
+
+@app.patch("/api/reseau-local/appareils/{mac}")
+def reseau_modifier(mac: str, demande: ModifAppareil):
+    db.modifier_appareil(mac.upper(), demande.surnom, demande.approuve)
+    return {"ok": True}
+
+
+@app.delete("/api/reseau-local/appareils/{mac}")
+def reseau_supprimer(mac: str):
+    db.supprimer_appareil(mac.upper())
+    return {"ok": True}
+
+
+# ======================= Réponse en un clic =======================
+def action(fonction, *args):
+    try:
+        return {"message": fonction(*args)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/reponse/bloquer-ip")
+def reponse_bloquer(demande: DemandeIP):
+    return action(reponse.bloquer_ip, demande.ip)
+
+
+@app.post("/api/reponse/debloquer-ip")
+def reponse_debloquer(demande: DemandeIP):
+    return action(reponse.debloquer_ip, demande.ip)
+
+
+@app.post("/api/reponse/arreter")
+def reponse_arreter(demande: DemandePid):
+    return action(reponse.arreter_processus, demande.pid)
+
+
+@app.get("/api/reponse/journal")
+def reponse_journal():
+    return {"actions": db.lister_actions(), "bloquees": db.ip_bloquees()}
+
+
+# ======================= Rapports PDF =======================
+@app.get("/api/rapports")
+def rapports():
+    return db.lister_rapports()
+
+
+@app.post("/api/rapports")
+def rapport_generer():
+    return {"fichier": rapport_pdf.generer(7)}
+
+
+@app.get("/api/rapports/{nom}")
+def rapport_telecharger(nom: str):
+    if not re.fullmatch(r"rapport-securite-[\d-]+\.pdf", nom) or not (rapport_pdf.DOSSIER / nom).is_file():
+        raise HTTPException(404, "Rapport introuvable.")
+    return FileResponse(rapport_pdf.DOSSIER / nom, media_type="application/pdf", filename=nom)
+
+
+# ======================= Accès mobile =======================
+@app.get("/api/acces")
+def acces(request: Request):
+    import qrcode
+    import qrcode.image.svg
+    port = request.url.port or 8000
+    adresses = [f"http://{r['ip']}:{port}" for r in reseau_local.interfaces()]
+    qr = ""
+    if adresses:
+        img = qrcode.make(adresses[0], image_factory=qrcode.image.svg.SvgPathImage, box_size=7, border=2)
+        tampon = io.BytesIO()
+        img.save(tampon)
+        qr = tampon.getvalue().decode()
+    ecoute = False
+    for r in reseau_local.interfaces()[:1]:
+        import socket
+        try:
+            with socket.create_connection((r["ip"], port), timeout=1):
+                ecoute = True
+        except OSError:
+            pass
+    return {"adresses": adresses, "qr_svg": qr, "deux_facteurs": auth.etat()["deux_facteurs"], "ecoute_reseau": ecoute}
+
+
 # ======================= Renseignement sur les menaces =======================
 @app.get("/api/ti/etat")
 def ti_etat():
@@ -365,7 +618,6 @@ def diagnostic_pc():
 
 
 # ---------- Le site (frontend) ----------
-FRONT = RACINE / "frontend"
 app.mount("/static", StaticFiles(directory=FRONT), name="static")
 
 
