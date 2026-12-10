@@ -593,11 +593,19 @@ async function chargerProtections() {
     return t;
   };
   const av = r.antivirus;
-  if (av) {
+  const autres = r.autres_antivirus || [];
+  for (const a of autres) g.append(tuile(`Antivirus · ${a.nom}`, a.actif, a.actif ? "ACTIF" : "INACTIF", "Antivirus déclaré à Windows"));
+  const remplace = autres.some((a) => a.actif);
+  if (av && !(remplace && !av.AntivirusEnabled)) {
     g.append(tuile("Antivirus (Defender)", av.AntivirusEnabled, av.AntivirusEnabled ? "ACTIF" : "INACTIF", `Version ${av.AntivirusSignatureVersion || "?"}`));
     g.append(tuile("Protection temps réel", av.RealTimeProtectionEnabled, av.RealTimeProtectionEnabled ? "ACTIVE" : "COUPÉE", "Surveille les fichiers en continu"));
-    g.append(tuile("Définitions de virus", (av.AntivirusSignatureAge ?? 99) <= 7, `${av.AntivirusSignatureAge ?? "?"} jour(s)`, "Âge des dernières définitions"));
-  } else g.append(tuile("Antivirus", false, "INCONNU", "Impossible de lire Windows Defender (autre antivirus ?)"));
+    const age = av.AntivirusSignatureAge;
+    g.append(tuile("Définitions de virus", age !== undefined && age <= 7, age === undefined || age >= 65535 ? "inconnu" : `${age} jour(s)`, "Âge des dernières définitions"));
+  } else if (remplace) {
+    const t = tuile("Windows Defender", true, "REMPLACÉ", "Un autre antivirus protège le PC : c'est normal");
+    t.querySelector("b").style.color = "var(--mut)";
+    g.append(t);
+  } else if (!av) g.append(tuile("Antivirus", false, "INCONNU", "Impossible de lire l'état de l'antivirus"));
   for (const p of r.parefeu) g.append(tuile(`Pare-feu · ${p.profil}`, p.actif, p.actif ? "ACTIF" : "DÉSACTIVÉ", "Filtre les connexions entrantes"));
   z.replaceChildren(g);
   if (r.alertes.length) z.append(el("p", "erreur-txt", `${r.alertes.length} problème(s) de protection : ils apparaissent dans les alertes après une analyse.`));
@@ -609,7 +617,7 @@ async function chargerTI() {
   try {
     const t = await api("/api/ti/etat");
     z.replaceChildren();
-    if (!Object.keys(t.sources).length) { z.append(el("p", "info-txt", "Listes pas encore téléchargées : clique sur « Mettre à jour les listes ».")); return; }
+    if (!Object.keys(t.sources).length && !Object.keys(t.erreurs || {}).length) { z.append(el("p", "info-txt", "Listes pas encore téléchargées : clique sur « Mettre à jour les listes ».")); return; }
     const tb = el("tbody");
     for (const [nom, s] of Object.entries(t.sources)) {
       const a = el("a", "", nom); a.href = s.url; a.target = "_blank"; a.rel = "noopener";
@@ -619,6 +627,7 @@ async function chargerTI() {
     }
     const table = el("table", "tableau"); table.append(tb);
     z.append(table, el("p", "petit", `Total : ${t.total.toLocaleString("fr-FR")} indicateurs.`));
+    for (const [nom, err] of Object.entries(t.erreurs || {})) z.append(el("p", "info-txt", `${nom} : ${err}`));
   } catch (e) { z.replaceChildren(el("p", "erreur-txt", e.message)); }
 }
 $("#ti-maj").addEventListener("click", async (ev) => {

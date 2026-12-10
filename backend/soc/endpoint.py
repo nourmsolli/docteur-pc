@@ -1,5 +1,6 @@
 """Surveillance du poste (endpoint) : processus, connexions réseau, démarrage, protections."""
 import json
+import re
 import os
 import platform
 import subprocess
@@ -22,6 +23,14 @@ PORTS_SENSIBLES = {3389: "Bureau à distance (RDP)", 445: "Partage de fichiers (
                    21: "FTP", 5900: "VNC", 22: "SSH", 3306: "MySQL", 5432: "PostgreSQL", 27017: "MongoDB"}
 
 
+def parent_est_claude(p):
+    """Les commandes PowerShell lancées par Claude Code (l'assistant) ne sont pas suspectes."""
+    try:
+        return any("claude" in (a.name() or "").lower() for a in p.parents())
+    except psutil.Error:
+        return False
+
+
 def processus():
     """Liste les processus et repère les comportements suspects."""
     liste, alertes = [], []
@@ -39,7 +48,7 @@ def processus():
             drapeaux.append("PROCESSUS_DEGUISE")
             alertes.append(alerte("PROCESSUS_DEGUISE", f"{info['name']} hors du dossier Windows",
                                   f"Chemin : {chemin} (PID {info['pid']}).", "Poste", f"deguise|{bas}"))
-        elif any(d in bas for d in DOSSIERS_RISQUES):
+        elif any(d in bas for d in DOSSIERS_RISQUES) and not re.search(r"setup|install|update|unins", nom):
             drapeaux.append("PROCESSUS_TEMP")
             alertes.append(alerte("PROCESSUS_TEMP", f"{info['name']} lancé depuis un dossier à risque",
                                   f"Chemin : {chemin} (PID {info['pid']}).", "Poste", f"temp|{bas}"))
@@ -47,7 +56,7 @@ def processus():
             drapeaux.append("OUTIL_OFFENSIF")
             alertes.append(alerte("OUTIL_OFFENSIF", f"Outil sensible en cours : {info['name']}",
                                   f"Chemin : {chemin or '?'} (PID {info['pid']}).", "Poste", f"outil|{nom}"))
-        if "powershell" in nom and any(m in cmd.lower() for m in ("-enc", "-encodedcommand", "downloadstring", "-w hidden")):
+        if "powershell" in nom and not parent_est_claude(p) and any(m in cmd.lower() for m in ("-enc", "-encodedcommand", "downloadstring", "-w hidden")):
             drapeaux.append("POWERSHELL_SUSPECT")
             alertes.append(alerte("POWERSHELL_SUSPECT", "PowerShell lancé avec des options suspectes",
                                   f"Commande : {cmd[:250]}", "Poste", f"ps|{cmd[:120]}"))
@@ -157,15 +166,26 @@ def protections():
     alertes = []
     if not WINDOWS:
         return resultat, alertes
+    # Autres antivirus déclarés à Windows (Centre de sécurité)
+    autres = _powershell_json("Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct | "
+                              "Select-Object displayName,productState")
+    if isinstance(autres, dict):
+        autres = [autres]
+    # productState : le 2e octet vaut 0x10 ou 0x11 quand l'antivirus est actif
+    resultat["autres_antivirus"] = [
+        {"nom": a.get("displayName"), "actif": ((int(a.get("productState") or 0) >> 8) & 0x10) == 0x10}
+        for a in (autres or []) if "defender" not in str(a.get("displayName", "")).lower()]
+    autre_actif = any(a["actif"] for a in resultat["autres_antivirus"])
     mp = _powershell_json("Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,"
                           "AntivirusSignatureAge,QuickScanAge,AntivirusSignatureVersion")
     if isinstance(mp, dict):
         resultat["antivirus"] = mp
-        if mp.get("RealTimeProtectionEnabled") is False or mp.get("AntivirusEnabled") is False:
+        defender_off = mp.get("RealTimeProtectionEnabled") is False or mp.get("AntivirusEnabled") is False
+        if defender_off and not autre_actif:
             alertes.append(alerte("ANTIVIRUS_DESACTIVE", "Protection antivirus désactivée",
                                   "Windows Defender ne protège pas le PC en temps réel.", "Protection", "defender_off"))
         age = mp.get("AntivirusSignatureAge")
-        if isinstance(age, int) and age > 7:
+        if isinstance(age, int) and 7 < age < 65535 and not defender_off:  # 65535 = « inconnu » pour Windows
             alertes.append(alerte("SIGNATURES_ANCIENNES", f"Définitions antivirus vieilles de {age} jours",
                                   "Les nouveaux virus ne sont pas reconnus.", "Protection", "sig_age"))
     fw = _powershell_json("Get-NetFirewallProfile | Select-Object Name,Enabled")

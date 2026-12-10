@@ -5,9 +5,12 @@ On télécharge des listes publiques d'indicateurs malveillants (IOC) :
 - URLhaus (abuse.ch) : adresses web qui distribuent des malwares
 - Emerging Threats : adresses IP compromises
 - MalwareBazaar (abuse.ch) : empreintes SHA-256 de malwares récents
+- OpenPhish : sites de hameçonnage (phishing)
+(URLhaus et MalwareBazaar peuvent demander une clé gratuite : https://auth.abuse.ch)
 Les listes sont gardées dans data/renseignement.json et mises à jour à la demande.
 """
 import csv
+import os
 import io
 import ipaddress
 import json
@@ -26,7 +29,9 @@ SOURCES = {
     "Emerging Threats": ("ip", "https://rules.emergingthreats.net/blockrules/compromised-ips.txt"),
     "URLhaus": ("url", "https://urlhaus.abuse.ch/downloads/text_online/"),
     "MalwareBazaar": ("hash", "https://bazaar.abuse.ch/export/csv/recent/"),
+    "OpenPhish": ("url", "https://openphish.com/feed.txt"),
 }
+
 
 
 class Renseignement:
@@ -59,10 +64,19 @@ class Renseignement:
 
     def mettre_a_jour(self):
         """Télécharge toutes les listes. Renvoie un résumé par source."""
-        resume = {}
+        resume, erreurs = {}, {}
+        cle = os.getenv("ABUSECH_AUTH_KEY", "").strip()
         for nom, (type_, url) in SOURCES.items():
+            entetes = {"User-Agent": "DocteurPC-SOC/3.0"}
+            if cle and "abuse.ch" in url:
+                entetes["Auth-Key"] = cle  # clé gratuite : https://auth.abuse.ch
             try:
-                rep = requests.get(url, timeout=30, headers={"User-Agent": "DocteurPC-SOC/3.0"})
+                rep = requests.get(url, timeout=30, headers=entetes)
+                if rep.status_code in (401, 403) and "abuse.ch" in url:
+                    erreurs[nom] = ("clé gratuite nécessaire : crée-la sur https://auth.abuse.ch puis mets "
+                                    "ABUSECH_AUTH_KEY=ta_cle dans .env" if not cle else "clé abuse.ch refusée")
+                    resume[nom] = {"ok": False, "erreur": erreurs[nom]}
+                    continue
                 rep.raise_for_status()
                 valeurs = self._lire(type_, rep.text)
                 self.donnees["sources"][nom] = {"type": type_, "url": url, "valeurs": valeurs,
@@ -70,6 +84,8 @@ class Renseignement:
                 resume[nom] = {"ok": True, "nombre": len(valeurs)}
             except requests.RequestException as e:
                 resume[nom] = {"ok": False, "erreur": e.__class__.__name__}
+                erreurs[nom] = f"téléchargement impossible ({e.__class__.__name__})"
+        self.donnees["erreurs"] = erreurs
         self.donnees["maj"] = datetime.now().isoformat(timespec="seconds")
         DOSSIER.mkdir(exist_ok=True)
         FICHIER.write_text(json.dumps(self.donnees), encoding="utf-8")
@@ -95,6 +111,7 @@ class Renseignement:
             "sources": {n: {"type": s["type"], "nombre": len(s["valeurs"]), "maj": s.get("maj"), "url": s["url"]}
                         for n, s in self.donnees.get("sources", {}).items()},
             "total": len(self.index_ip) + len(self.index_url) + len(self.index_hash),
+            "erreurs": self.donnees.get("erreurs", {}),
         }
 
     def chercher_ip(self, ip):
